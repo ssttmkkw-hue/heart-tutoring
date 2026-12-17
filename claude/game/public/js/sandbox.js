@@ -18,6 +18,7 @@ import { openPhone, openThread } from './phone.js';
 import { TACTICS, TACTIC_IDS, TASTE, TASTE_WHY, DO_LINES, FUMBLE, REACT2, MOMENTS_EXTRA, OPENINGS, perceiveText, likedVenues } from './tactics.js';
 import { FEEL_HIGH, FEEL_MID, FEEL_LOW, pick } from './offline.js';
 import { TEXTING, pickDrafts } from './contact.js';
+import * as V from './v17.js';
 
 const T = S.TUNING;
 const N = id => CAST[id].name;
@@ -33,6 +34,9 @@ async function sub(file, label) {
   try { return await runFile(file, label); } finally { G.file = f; G.label = l; }
 }
 async function hasScene(file, label) { try { return (await loadFile(file)).idx[label] != null; } catch { return false; } }
+// V0.18 告白三幕分在两个文件里：返回含这个场景的文件名
+const PAIRS18 = ['pairs18_a', 'pairs18_b'];
+async function find18(label) { for (const f of PAIRS18) if (await hasScene(f, label)) return f; return null; }
 const emo = (id, type) => { U.expr(id, type); FX.emote(id, type); };   // 漫画符号＋表情差分
 const cleanStage = () => { U.dmClose(true); U.clearSprites(); U.hideDialog(); FX.camera('out'); FX.particles('off'); G.view.particles = ''; };
 // 今天发生过什么（睡前小剧场挑段子用）：约会顺不顺、办没办活动、陪没陪小桃、用没用大招、有没有新的一对
@@ -98,7 +102,26 @@ async function morning() {
     if (id) { pushChat(id, id, m.text); delete G.unread[id]; s.members[id] && (s.members[id].trust = Math.min(100, s.members[id].trust + 1)); }
     await U.paper('phone', `${id ? N(id) : m.id}・后续`, m.text);
   }
+  await memberNews();
 }
+// 会员动态（V0.17 日常 / 连续情感 / 隐藏，V0.18 告白前的共同经历）：每个营业日早上一段，主界面上还可以再看一段（不占行动）
+async function memberNews(extra = false) {
+  const s = G.sim, n = s.news?.day === s.day ? s.news.n : 0;
+  if (n >= (extra ? 2 : 1)) return false;
+  const e = await V.dailyPick(s, find18);
+  if (!e) return false;
+  s.news = { day: s.day, n: n + 1 };
+  V.prepare(e, s);
+  cleanStage();
+  if (!U.UI.fast) await U.card('会员动态', e.title, e.kind === 'Q' ? `${N(e.pair[0])} × ${N(e.pair[1])}` : '');
+  G.flags.qshort = 0;
+  await sub(e.file, e.label);
+  V.remember(e.id);
+  if (e.pair) know(e.pair[0], e.pair[1]);
+  cleanStage(); U.setBg('agency'); mood(HUB_BGM); refreshHud();
+  return true;
+}
+const newsReady = async () => { const s = G.sim; return !(s.news?.day === s.day && s.news.n >= 2) && !!(await V.dailyPick(s, find18)); };
 
 // ───────── 白天：营业日主界面 ─────────
 // 小桃晨报：不报数字，只给方向
@@ -139,6 +162,7 @@ async function dayScreen() {
   const vis = S.visitors(s);
   const vinfo = {}; for (const id of vis) vinfo[id] = await visitInfo(id);
   const brief = briefing(s).slice(0, 2);
+  const more = await newsReady();
   return new Promise(resolve => {
     const draw = () => {
       const d = ymd(s.day), nx = S.nextFixedEvent(s);
@@ -166,6 +190,7 @@ async function dayScreen() {
         </header>
         <div class="tao-say">${U.avatar('taoyin')}<div class="bubble">${brief.map(esc).join('<br>')}</div></div>
         ${vis.length ? `<h4 class="biz-h">今日来访<small>揣着心事来的・接待不占行动</small></h4><div class="visits ${vis.length > 1 ? 'n2' : ''}">${vis.map(vcard).join('')}</div>` : ''}
+        ${more ? `<button class="news-btn" data-a="news">${icon('book')}<span><b>会员动态</b><small>还有一段会员们自己的小故事・不占行动</small></span>${icon('next')}</button>` : ''}
         <h4 class="biz-h">营业<small>还剩 ${s.ap} 次行动</small><button class="biz-end ${s.ap ? '' : 'go'}" data-a="end">${icon('moon')}<span><b>打烊</b><small>${s.ap ? '结束今天' : '行动用完了'}</small></span></button></h4>
         <div class="acts">
           <button class="act a-contact" data-a="contact" ${s.ap < 1 || !nAvail ? 'disabled' : ''}><i>${icon('phone')}</i><b>会员联络</b><small>手机闲聊・看草稿・邀约</small></button>
@@ -192,6 +217,7 @@ async function dayScreen() {
         if (a === 'end') return resolve('night');
         if (a === 'phone') { openPhone('members'); await waitPhoneClosed(); return draw(); }
         if (a === 'map') { await redLineMap(); return draw(); }
+        if (a === 'news') { await memberNews(true); return dayScreen().then(resolve); }
         if (a === 'skill') await useSkill(b.dataset.k);
         else if (a === 'visit') await doVisit(b.dataset.id);
         else await ({ contact: doContact, consult: doConsult, group: doGroup, taoyin: doTaoyin })[a]();
@@ -682,18 +708,26 @@ async function useSkill(k) {
     const ids = await pickMembers({ title: '让谁和谁「刚好」遇见？', sub: `神力 ${T.skill.chance}＋1 行动。只管遇上——聊不聊、留不留，由他们自己决定`, pair: true, kicker: icon('clover') + '命运巧合' });
     if (!ids) return;
     const [a, b] = CAST[ids[0]].gender === 'm' ? ids : [ids[1], ids[0]];
+    // 这一对有专属的偶遇（V0.17 C01–C30）就演专属的，开场、聊开 / 搭把手 / 各自离开都写在里面；没有就用通用的 e01–e15
+    const own = V.chancePick(s, a, b);
     const seen = (s.seen.chance ||= []);
     let pool = CHANCE_IDS.filter(x => !seen.includes(x)); if (!pool.length) { seen.length = 0; pool = CHANCE_IDS; }
-    const eid = pick(pool);
-    const title = (await loadFile('chance')).nodes[(await loadFile('chance')).idx[eid]].title;
+    const eid = own ? own.label : pick(pool), cfile = own ? 'chance17' : 'chance';
+    const title = own ? own.title : (await loadFile('chance')).nodes[(await loadFile('chance')).idx[eid]].title;
     if (!U.UI.fast && !(await U.confirmBox(`偶遇情境：「${title}」\n${N(a)} 和 ${N(b)}\n\n消耗 神力 ${T.skill.chance}・行动 1`, '发动', '算了'))) return;
     const r = S.chance(s, a, b);
     if (!r.ok) return;
-    seen.push(eid); S.gainEvent(s); know(a, b); refreshHud();
+    if (!own) seen.push(eid);
+    S.gainEvent(s); know(a, b); refreshHud();
     cleanStage();
     await FX.skillCutin({ name: '命运巧合', sub: 'TWIST OF FATE', face, tone: 'green', fast: U.UI.fast });
-    G.flags.A = N(a); G.flags.B = N(b);
-    await sub('chance', eid);
+    G.flags.A = N(a); G.flags.B = N(b); G.flags.out = r.outcome;
+    await sub(cfile, eid);
+    if (own) {
+      V.remember(own.id, r.outcome);
+      U.toast({ click: `${N(a)}和${N(b)}聊开了，红线靠近了一大步`, ok: `${N(a)}和${N(b)}的红线靠近了一点`, leave: `${N(a)}和${N(b)}只是打了个招呼` }[r.outcome]);
+      return;
+    }
     const fill = t => t.replace(/\{A\}/g, N(a)).replace(/\{B\}/g, N(b));
     if (r.outcome === 'click') { U.showSprite(b, 'shy', 'r2'); emo(b, 'note'); }
     for (const t of pick(CHANCE_END[r.outcome])) { const l = fmtLine(fill(t)); if (!l.who) await U.say('', l.text, { kind: 'stage' }); else await U.say(l.who, l.text, { id: idOf(l.who) }); }
@@ -925,20 +959,34 @@ async function bedtime() {
 export async function playConfession(a, b, { quiet = false } = {}) {
   const s = G.sim;
   const by = S.initiator(s, a, b), other = by === a ? b : a;
+  // V0.18：每个组合都有「告白前的共同经历（Q）→ 专属告白（G）」。早上没演过 Q 的，告白前先演它的短版（最后两拍）
+  const key = V.pairKey(a, b), g18 = await find18('confess_' + key), q18 = await find18('pre_' + key);
+  if (q18 && V.mem('Q_' + key) == null) {
+    G.flags.qshort = 1;
+    await sub(q18, 'pre_' + key);
+    G.flags.qshort = 0; V.remember('Q_' + key, 'short');
+    U.hideDialog(); U.clearSprites();
+  }
   G.flags.RECALL = recallLine(a, b);
   S.confess(s, a, b); td().couple = { a, b };
   G.flags.A = N(a); G.flags.B = N(b); G.flags.BY = N(by); G.flags.OTHER = N(other);
   const man = CAST[a].gender === 'm' ? a : b, woman = man === a ? b : a; G.flags.M = N(man); G.flags.F = N(woman);
   G.flags.BYLINE = CAST[by].confess.say; G.flags.YESLINE = CAST[other].confess.yes;
   G.flags.lock = S.lockCount(s); G.flags.quiet = quiet ? 1 : 0;
-  G.vars.confess = { a, b, by, other };
+  G.vars.confess = { a, b, by, other }; G.vars.quote = null;
   const bg0 = [G.view.bg, G.view.bgMod], bgm0 = G.view.bgm;
-  const label = 'confess_' + [a, b].sort().join('__');
-  if (await hasScene('pairs', label)) await sub('pairs', label); else await sub('events', 'confess');
+  const label = 'confess_' + key, h0 = G.history[G.history.length - 1];
+  if (g18) await sub(g18, label);
+  else if (await hasScene('pairs', label)) await sub('pairs', label); else await sub('events', 'confess');
   U.hideDialog(); FX.camera('out');
   await FX.lockCeremony({ n: S.lockCount(s), total: T.goal, left: U.avatar(man), right: U.avatar(woman), names: `${N(man)} × ${N(woman)}`, fast: U.UI.fast });
   refreshHud();
-  const mo = addMoment({ kind: 'confess', key: 'c_' + S.coupleKey(a, b), title: `${N(by)} × ${N(other)}`, line: CAST[by].confess.say, by: N(by), a: by, b: other });
+  // 名场面卡：这场实际演出的那句金句（先手反转时金句可能没说出口：改用实际先开口那人说「喜欢」的那句）
+  const said = G.history.slice(G.history.lastIndexOf(h0) + 1);
+  const heard = t => said.some(h => h.text && t && h.text.includes(t.slice(0, 8)));
+  let q = G.vars.quote && [a, b].includes(G.vars.quote.who) && heard(G.vars.quote.line) ? G.vars.quote : null;
+  if (!q) { const h = [...said].reverse().find(h => h.id === by && /喜欢|交往|男朋友|女朋友|在一起/.test(h.text)) || [...said].reverse().find(h => h.id === by); q = { who: by, line: h ? h.text : CAST[by].confess.say }; }
+  const mo = addMoment({ kind: 'confess', key: 'c_' + S.coupleKey(a, b), title: `${N(by)} × ${N(other)}`, line: q.line, by: N(q.who), a: by, b: other });
   if (mo && !U.UI.fast) await showMoment(mo);
   FX.particles('off'); G.view.particles = '';
   if (!quiet) { U.clearSprites(); U.setBg('room', 'night'); if (s.couples.length === T.goal) await sub('events', 'lock_full'); }
@@ -956,9 +1004,10 @@ function recallLine(a, b) {
   const ct = c.find(l => l.text && l.grade === 'good');
   if (ct) return `${S.dateLabel(ct.day)}，老板对${N(ct.id)}说的那句「${ct.text}」，${N(ct.id)}一直记着呢。`;
   const d = s.log.find(l => l.type === 'date' && two(l));
-  if (d) return `${S.dateLabel(d.day)}，他们第一次单独出去，是在${VENUES[d.venue]?.name || '那里'}。是老板在电话里壮的胆。`;
-  const ch = s.log.find(l => l.type === 'chance' && two(l));
-  if (ch) return `${S.dateLabel(ch.day)}那次「刚好」遇见……嘿嘿，是我们俩安排的。留下来聊天，可是他们自己选的。`;
+  if (d) return `${S.dateLabel(d.day)}，他们第一次单独出去，是在${VENUES[d.venue]?.name || '那里'}。那次见面，是老板帮忙搭的线。`;
+  const ch = s.log.find(l => l.type === 'chance' && two(l) && l.outcome !== 'leave');
+  if (ch) return ch.outcome === 'click' ? `${S.dateLabel(ch.day)}那次「刚好」遇见……嘿嘿，是我们俩安排的。留下来聊天，可是他们自己选的。` : `${S.dateLabel(ch.day)}那次「刚好」遇见，他们只是搭了把手。后面的路，是他们自己走的。`;
+  if (s.duo && two(s.duo)) return `双十一那天，是老板把他们分到了一组。后来的事，是他们自己的。`;
   if (c.length) return `老板那天听${N(c[0].id)}说心事，说的那些话，${N(c[0].id)}好像一直记着呢。`;
   return `……其实老板什么都没做。是他们自己走到这一步的。`;
 }
@@ -983,7 +1032,10 @@ export async function pickDuo(title) {
   for (const [a, b, k] of DUO11) F['g_' + k] = (a === m) === (b === f) ? 1 : 0;      // 两个人都没被拆走，或者选的就是这一组
   F.LM = hit ? '' : N(DUO11.find(d => d[1] === f)[0]);                              // 她原来的搭档
   F.LF = hit ? '' : N(DUO11.find(d => d[0] === m)[1]);                              // 他原来的搭档
-  G.sim.duo = { a: m, b: f, day: G.sim.day };                                        // 之后再撮合过这一对，圣诞那个告白节点就是他们（sim.js duoFollowed）
+  G.sim.duo = { a: m, b: f, day: G.sim.day };
+  // V0.17 D01–D15：原配五组 × 三个场地各一段长戏；自由组合演「现场三段式」（duo11.txt）
+  const ACTS = ['amusement', 'boardgame', 'park'], ai = Math.max(0, ACTS.indexOf(F.act)), order = ['gu_su', 'lu_wen', 'xu_tang', 'shen_bai', 'chen_ruan'];
+  F.DL = hit ? 'd' + String(order.indexOf(hit[2]) * 3 + ai + 1).padStart(2, '0') : 'dfree_' + ACTS[ai];                                        // 之后再撮合过这一对，圣诞那个告白节点就是他们（sim.js duoFollowed）
   return [m, f];
 }
 // 章节里的「核心行动」：会员联络 / 约谈 / 命运巧合，可以「交给他们自己」（NPC 自己推一把，不冒领功劳）
@@ -1039,9 +1091,10 @@ export async function afterStories() {
   for (const c of G.sim.couples) {
     const man = CAST[c.a].gender === 'm' ? c.a : c.b, woman = man === c.a ? c.b : c.a;
     G.flags.M = N(man); G.flags.F = N(woman);
-    const label = 'after_' + [c.a, c.b].sort().join('__');
+    const label = 'after_' + [c.a, c.b].sort().join('__'), f18 = await find18(label);
     U.clearSprites();
-    if (await hasScene('pairs', label)) await sub('pairs', label);
+    if (f18) await sub(f18, label);
+    else if (await hasScene('pairs', label)) await sub('pairs', label);
     else await dynBeat('couples', 1, '交往之后的日常：一个只属于这两个人的小习惯', [[man, woman]]);
   }
   U.clearSprites();

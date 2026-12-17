@@ -65,6 +65,15 @@ for (let i = 1; i <= 8; i++) { need('groups', 'g0' + i); need('taoyin_talk', 'tt
 for (let i = 1; i <= 15; i++) need('chance', 'e' + String(i).padStart(2, '0'));
 ['sandbox_intro', 'confess', 'lock_full'].forEach(k => need('events', k));
 const pairs = []; for (const a of MEN) for (const b of WOMEN) pairs.push([a, b].sort().join('__'));
+const in18 = k => ['pairs18_a', 'pairs18_b'].some(f => idxOf[f]?.[k] != null);
 console.log(`专属告白：${pairs.filter(k => idxOf.pairs?.['confess_' + k] != null).length}/${pairs.length} 对（其余用通用告白）　后日谈：${pairs.filter(k => idxOf.pairs?.['after_' + k] != null).length} 对`);
+console.log(`V0.18 告白三幕：Q ${pairs.filter(k => in18('pre_' + k)).length}／G ${pairs.filter(k => in18('confess_' + k)).length}／L ${pairs.filter(k => in18('after_' + k)).length}（共 ${pairs.length} 对）`);
+// V0.17：双十一 D01–D15 ＋ 自由组合三段式、巧合和日常的元数据都要有对应场景
+for (let i = 1; i <= 15; i++) need('duo11', 'd' + String(i).padStart(2, '0'));
+['amusement', 'boardgame', 'park'].forEach(a => need('duo11', 'dfree_' + a));
+const { CHANCE17, DAILY17 } = await import('../public/js/v17data.js');
+for (const e of CHANCE17) need('chance17', e.label);
+for (const e of DAILY17) need(e.file, e.label);
+console.log(`V0.17：巧合 ${CHANCE17.length} 段，会员动态 ${DAILY17.length} 段`);
 console.log(problems ? `\n${problems} 个错误，${warns} 个提醒` : `\n没有错误${warns ? `，${warns} 个提醒` : ''}`);
 process.exit(problems ? 1 : 0);

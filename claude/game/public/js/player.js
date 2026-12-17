@@ -314,7 +314,15 @@ async function exec(n) {
       return null;
     }
     case 'bond': { const v = +a || 0; G.sim.bond = Math.max(0, Math.min(100, (G.sim.bond || 0) + v)); refreshHud(); return null; }
-    case 'note': case 'quote': case 'skip': return null;
+    case 'note': case 'skip': return null;
+    case 'quote': { const [w, ...t] = a.split('|'); G.vars.quote = { who: idOf(sub(w)), line: sub(t.join('|')) }; return null; }   // 演到哪句金句，名场面卡就用哪句（告白有先手反转版）
+    case 'sub': {                // @sub 文件 场景：演另一个文件里的一段，演完回来接着往下（第七章双十一的重点组合）
+      const [f, l] = a.split(/\s+/), f0 = G.file, l0 = G.label;
+      const lb = sub(l);
+      try { await runFile(f, lb); } finally { G.file = f0; G.label = l0; }
+      if (f === 'duo11' && /^d\d+$/.test(lb)) { G.flags['m_' + lb.toUpperCase()] = 1; G.flags['d_' + lb.toUpperCase()] = G.sim.day; }   // V0.17 记忆：这段双十一真的演过
+      return null;
+    }
     case 'member': { const id = idOf(a.split('|')[0]); U.hideDialog(); await U.memberCard(id, sub(a.split('|').slice(1).join('|'))); G.flags['met_' + id] = 1; return null; }   // @quote 人名|台词：名场面卡用的金句
     default: console.warn('未知指令', n); return null;
   }
@@ -322,6 +330,7 @@ async function exec(n) {
 
 async function sayNode(n) {
   n = { ...n, who: n.who.replace(/\{(\w+)\}/g, (m, k) => G.flags[k] ?? m) };
+  if (/^\{\w+\}$/.test(n.text) && !sub(n.text).trim()) return null;      // 整句只是一个变量（如 {RECALL}）而它是空的：这句不演
   const id = idOf(n.who);
   let name = n.who;
   if (id === 'player') name = G.playerName;

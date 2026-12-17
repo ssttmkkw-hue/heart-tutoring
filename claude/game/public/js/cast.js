@@ -222,6 +222,7 @@ export const CAST = {
       { id: 'literal', text: '含蓄的浪漫她看不懂：浪漫场合心动几乎不涨，但会觉得「对方人很好」', when: { tag: 'romance' }, self: { affinity: 2, spark: -2 } },
       { id: 'heartbeat', text: '运动或刺激后心跳加快，她会认真研究「这是不是心动」——意外有效', when: { tag: 'sport' }, self: { spark: 5 }, obst: { 0: 6 } },
       { id: 'quiet', text: '安静、能各自看书的地方，她最自在', when: { tag: 'quiet' }, self: { affinity: 4, trust: 3 } },
+      { id: 'wait_first', text: '心里认定了也不会先说「喜欢」——要等对方先开口，她会认真回答', noFirstConfess: true },   // V0.18：温宁不先告白
     ],
     like: ['quiet', 'art'],
     potential: ['lu_yang', 'xu_zhiyuan', 'gu_yanchuan'],

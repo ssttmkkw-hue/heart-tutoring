@@ -290,3 +290,10 @@
 .ct-body p b { color: var(--pink-d); }
 .ct-foot { display: flex; justify-content: space-between; align-items: center; }
 .ct-skip { background: none; border: 0; color: var(--ink-l); font-size: 2.9cqw; padding: 1cqw 0; }
+/* 会员动态（V0.17）：主界面上可以再看一段，不占行动 */
+.news-btn { display: flex; align-items: center; gap: 2.4cqw; width: 100%; margin-top: 2cqw; padding: 2cqw 3cqw; text-align: left; background: linear-gradient(100deg, #fff, #fff3f8); border: 1.5px dashed #f0b6cc; border-radius: 3.6cqw; color: var(--ink); animation: choicein .45s var(--ease) both; }
+.news-btn > svg:first-child { width: 6cqw; height: 6cqw; flex: none; color: #e8679a; }
+.news-btn > svg:last-child { width: 4cqw; height: 4cqw; flex: none; color: #d9a3b8; margin-left: auto; }
+.news-btn span { display: flex; flex-direction: column; gap: .3cqw; }
+.news-btn b { font-family: var(--sans); font-size: 3.4cqw; }
+.news-btn small { font-size: 2.6cqw; color: var(--ink-l); }

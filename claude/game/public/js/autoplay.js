@@ -39,7 +39,7 @@ export const auto = {
       if (hub) {
         const v = hub.querySelector('.visit:not(.done)'); if (v) return v.click();
         const once = (k, sel) => { const key = G.sim.day + k; if (this.tried[key]) return null; const b = hub.querySelector(sel); if (b) { this.tried[key] = 1; this.log.push('[' + k + ']'); } return b; };
-        const sk = once('ult', '.ult-btn.ready') || once('chance', '.k-chance:not(.locked):not([data-off])') || once('perceive', '.k-perceive:not(:disabled)');
+        const sk = once('news', '.news-btn') || once('ult', '.ult-btn.ready') || once('chance', '.k-chance:not(.locked):not([data-off])') || once('perceive', '.k-perceive:not(:disabled)');
         if (sk) return sk.click();
         const acts = [...hub.querySelectorAll('.act:not(:disabled)')];
         if (acts.length) { const b = acts[this.n++ % acts.length]; this.log.push('[' + b.dataset.a + ']'); return b.click(); }
